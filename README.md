@@ -424,6 +424,8 @@ Ama tarayıcı da yine panelim ve üstüne verilerim kayboldu????? Anlaşılan h
 
 Hallettim ve şimdi de demo videosuna geçiyorum. 
 
+Ardından da GitHub>'a ekleyeceğim ve son detayları halledeceğim.
+
 
 
 
