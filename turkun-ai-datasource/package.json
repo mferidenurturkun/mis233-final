@@ -1,0 +1,31 @@
+{
+  "name": "mubeccel-turkun-ai-panel",
+  "version": "1.0.0",
+  "description": "AI-assisted telemetry panel plugin by Mubeccel Feride Nur Turkun",
+  "scripts": {
+    "build": "webpack -c ./webpack.config.ts --mode production",
+    "dev": "webpack -w -c ./webpack.config.ts --mode development",
+    "typecheck": "tsc --noEmit",
+    "server": "docker compose up"
+  },
+  "author": "Mubeccel Feride Nur Turkun",
+  "license": "Apache-2.0",
+  "devDependencies": {
+    "@grafana/data": "^11.4.0",
+    "@grafana/runtime": "^11.4.0",
+    "@grafana/schema": "^11.4.0",
+    "@grafana/ui": "^11.4.0",
+    "@types/react": "^18.3.12",
+    "copy-webpack-plugin": "^12.0.2",
+    "css-loader": "^7.1.2",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "style-loader": "^4.0.0",
+    "swc-loader": "^0.2.6",
+    "@swc/core": "^1.9.3",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.6.3",
+    "webpack": "^5.96.1",
+    "webpack-cli": "^5.1.4"
+  }
+}
