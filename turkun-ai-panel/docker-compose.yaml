@@ -1,0 +1,13 @@
+services:
+  grafana:
+    image: grafana/grafana:latest
+    container_name: mis233-grafana
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./dist:/var/lib/grafana/plugins/mubeccel-turkun-ai-panel
+      - ../turkun-ai-datasource/dist:/var/lib/grafana/plugins/mubeccel-turkun-ai-datasource
+    environment:
+      - GF_AUTH_ANONYMOUS_ENABLED=true
+      - GF_AUTH_ANONYMOUS_ORG_ROLE=Admin
+      - GF_PLUGINS_ALLOW_LOADING_UNSIGNED_PLUGINS=mubeccel-turkun-ai-panel,mubeccel-turkun-ai-datasource
