@@ -1,0 +1,19 @@
+{
+  "$schema": "https://raw.githubusercontent.com/grafana/grafana/main/docs/sources/developers/plugins/plugin.schema.json",
+  "type": "panel",
+  "name": "Turkun AI Telemetry Panel",
+  "id": "mubeccel-turkun-ai-panel",
+  "info": {
+    "description": "AI-assisted telemetry panel with anomaly detection and trend forecasting",
+    "author": {
+      "name": "Mubeccel Feride Nur Turkun"
+    },
+    "keywords": ["panel", "ai", "telemetry", "anomaly"],
+    "version": "1.0.0",
+    "updated": "2026-12-01"
+  },
+  "dependencies": {
+    "grafanaDependency": ">=10.4.0",
+    "plugins": []
+  }
+}
