@@ -1,223 +1,308 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { FieldType, PanelProps } from '@grafana/data';
 import { SimpleOptions } from '../types';
+import { analyzeTelemetry } from '../utils/telemetryAnalysis';
 
 interface Props extends PanelProps<SimpleOptions> {}
 
-interface AiInsight {
-  mean: number;
-  stdDev: number;
-  slope: number;
-  forecastNext: number;
-  anomalies: number[];
-  summary: string;
-  severity: 'normal' | 'warning' | 'critical';
-}
-
-function analyzeSeriesWithClientAi(values: number[], sensitivity: number): AiInsight {
-  const n = values.length;
-  if (n === 0) {
-    return {
-      mean: 0,
-      stdDev: 0,
-      slope: 0,
-      forecastNext: 0,
-      anomalies: [],
-      summary: 'No numeric series detected. Connect a datasource or use Grafana TestData.',
-      severity: 'normal',
-    };
-  }
-
-  const mean = values.reduce((acc, v) => acc + v, 0) / n;
-  const variance = values.reduce((acc, v) => acc + Math.pow(v - mean, 2), 0) / n;
-  const stdDev = Math.sqrt(variance);
-
-  // Ordinary Least Squares (OLS) linear trend slope
-  let num = 0;
-  let den = 0;
-  const xMean = (n - 1) / 2;
-  for (let i = 0; i < n; i++) {
-    num += (i - xMean) * (values[i] - mean);
-    den += Math.pow(i - xMean, 2);
-  }
-  const slope = den === 0 ? 0 : num / den;
-  const forecastNext = values[n - 1] + slope;
-
-  // Z-score based anomaly detection
-  const threshold = Math.max(0.8, 3.0 - sensitivity * 0.4);
-  const anomalies: number[] = [];
-  values.forEach((v, idx) => {
-    const z = stdDev === 0 ? 0 : Math.abs((v - mean) / stdDev);
-    if (z >= threshold) {
-      anomalies.push(idx);
-    }
-  });
-
-  const trendText =
-    Math.abs(slope) < 0.05
-      ? 'stable trajectory'
-      : slope > 0
-      ? `upward drift (+${slope.toFixed(2)}/step)`
-      : `downward drift (${slope.toFixed(2)}/step)`;
-
-  const severity: AiInsight['severity'] =
-    anomalies.length >= 2 ? 'critical' : anomalies.length === 1 ? 'warning' : 'normal';
-
-  const summary =
-    anomalies.length > 0
-      ? `Detected ${anomalies.length} Z-score anomaly point(s) with ${trendText}. Next step forecast: ${forecastNext.toFixed(2)}.`
-      : `System operating within normal variance (σ=${stdDev.toFixed(2)}) on a ${trendText}. Next step forecast: ${forecastNext.toFixed(2)}.`;
-
-  return { mean, stdDev, slope, forecastNext, anomalies, summary, severity };
-}
-
 export const SimplePanel: React.FC<Props> = ({ options, data, width, height }) => {
-  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+  const developerName = options.developerName || 'Mubeccel Feride Nur Turkun, Fall 2026';
+  const accentColor = options.accentColor || '#38bdf8';
+  const sensitivity = options.sensitivity ?? 3;
+  const showForecast = options.showForecast ?? true;
 
-  // Extract first numeric field from Grafana DataFrame
-  let numericValues: number[] = [];
-  let seriesName = 'Demo Telemetry Stream';
+  // Extract real numeric values from Grafana query series without fabricating fallback data
+  let values: number[] = [];
+  let seriesName = '';
 
-  for (const frame of data.series) {
-    const numField = frame.fields.find((f) => f.type === FieldType.number);
-    if (numField && numField.values.length > 0) {
-      numericValues = Array.from({ length: numField.values.length }, (_, i) => Number(numField.values.get(i)));
-      seriesName = frame.name || numField.name || seriesName;
-      break;
+  if (data && Array.isArray(data.series)) {
+    for (const frame of data.series) {
+      const numericField = frame.fields.find((f) => f.type === FieldType.number);
+      if (numericField && numericField.values && numericField.values.length > 0) {
+        const extracted: number[] = [];
+        for (let i = 0; i < numericField.values.length; i++) {
+          const num = Number(numericField.values[i]);
+          if (Number.isFinite(num)) {
+            extracted.push(num);
+          }
+        }
+        if (extracted.length > 0) {
+          values = extracted;
+          seriesName = frame.name || numericField.name || 'Telemetry Stream';
+          break;
+        }
+      }
     }
   }
 
-  // Fallback sample stream if panel is added before selecting a query
-  if (numericValues.length === 0) {
-    numericValues = [42, 45, 44, 48, 47, 89, 51, 53, 55, 58];
-  }
+  const analysis = analyzeTelemetry(values, sensitivity, 16);
+  const isCompact = width < 400 || height < 230;
+  const isTiny = width < 270 || height < 170;
 
-  const insight = analyzeSeriesWithClientAi(numericValues, options.sensitivity ?? 3);
-  const accent = options.accentColor || '#38bdf8';
+  const badgeColors: Record<string, { bg: string; fg: string; border: string; label: string }> = {
+    NORMAL: { bg: '#052e16', fg: '#4ade80', border: '#166534', label: 'AI: NORMAL' },
+    WARNING: { bg: '#451a03', fg: '#fbbf24', border: '#92400e', label: 'AI: RECENT SPIKE' },
+    CRITICAL: { bg: '#450a0a', fg: '#f87171', border: '#991b1b', label: 'AI: CRITICAL' },
+    NO_DATA: { bg: '#1e293b', fg: '#94a3b8', border: '#334155', label: 'AI: NO DATA' },
+  };
 
-  const chartW = Math.max(240, width - 32);
-  const chartH = Math.max(90, height - 165);
-  const allPoints = options.showForecast ? [...numericValues, insight.forecastNext] : numericValues;
-  const minVal = Math.min(...allPoints);
-  const maxVal = Math.max(...allPoints);
-  const range = maxVal - minVal || 1;
+  const badge = badgeColors[analysis.status] || badgeColors.NO_DATA;
 
-  const getX = (idx: number) => (idx / Math.max(1, allPoints.length - 1)) * (chartW - 24) + 12;
-  const getY = (val: number) => chartH - 14 - ((val - minVal) / range) * (chartH - 28);
+  const containerStyle: React.CSSProperties = {
+    width: `${width}px`,
+    height: `${height}px`,
+    boxSizing: 'border-box',
+    overflow: 'hidden',
+    background: 'linear-gradient(145deg, #0b1120 0%, #111827 100%)',
+    color: '#f8fafc',
+    borderRadius: '8px',
+    padding: isTiny ? '8px 10px' : isCompact ? '10px 12px' : '14px 16px',
+    display: 'flex',
+    flexDirection: 'column',
+    justifyContent: 'space-between',
+    gap: isTiny ? '4px' : '8px',
+    fontFamily: 'Inter, system-ui, -apple-system, sans-serif',
+  };
 
-  const polylinePoints = numericValues.map((v, i) => `${getX(i)},${getY(v)}`).join(' ');
-
-  const badgeBg =
-    insight.severity === 'critical' ? '#ef4444' : insight.severity === 'warning' ? '#f59e0b' : '#10b981';
-
-  return (
-    <div
-      style={{
-        width,
-        height,
-        padding: '14px 16px',
-        boxSizing: 'border-box',
-        display: 'flex',
-        flexDirection: 'column',
-        justifyContent: 'space-between',
-        background: 'linear-gradient(145deg, #0f172a 0%, #1e293b 100%)',
-        color: '#f8fafc',
-        borderRadius: '10px',
-        fontFamily: 'Inter, system-ui, sans-serif',
-        overflow: 'hidden',
-      }}
-    >
-      {/* Header + Student Signature (Mandatory Requirement) */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
-        <div>
-          <div style={{ fontSize: '14px', fontWeight: 700, color: accent }}>{seriesName}</div>
-          <div style={{ fontSize: '11px', color: '#94a3b8' }}>
-            Developed by <strong>{options.studentName || 'Mubeccel Feride Nur Turkun'}</strong>, Fall 2026
-          </div>
-        </div>
-        <span
+  // Empty / No Data state
+  if (!analysis.hasData) {
+    return (
+      <div style={containerStyle}>
+        <div
           style={{
-            background: badgeBg,
-            color: '#0f172a',
-            fontWeight: 800,
-            fontSize: '10px',
-            padding: '3px 8px',
-            borderRadius: '999px',
-            textTransform: 'uppercase',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '8px',
+            minWidth: 0,
           }}
         >
-          AI: {insight.severity}
+          <span
+            style={{
+              fontSize: isTiny ? '11px' : '13px',
+              fontWeight: 700,
+              color: accentColor,
+              whiteSpace: 'nowrap',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+            }}
+          >
+            Developed by {developerName}
+          </span>
+          <span
+            style={{
+              fontSize: '10px',
+              fontWeight: 700,
+              padding: '2px 7px',
+              borderRadius: '999px',
+              background: badge.bg,
+              color: badge.fg,
+              border: `1px solid ${badge.border}`,
+              flexShrink: 0,
+            }}
+          >
+            {badge.label}
+          </span>
+        </div>
+
+        <div
+          style={{
+            flex: '1 1 auto',
+            minHeight: 0,
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            border: '1px dashed #334155',
+            borderRadius: '6px',
+            padding: '8px',
+            textAlign: 'center',
+            overflow: 'hidden',
+          }}
+        >
+          <div style={{ fontSize: isTiny ? '12px' : '14px', fontWeight: 600, color: '#e2e8f0' }}>
+            Veri yok / No telemetry data returned
+          </div>
+          {!isTiny && (
+            <div style={{ fontSize: '11px', color: '#94a3b8', marginTop: '4px' }}>
+              Sorgu boş sonuç döndürdü. Veri kaynağı seçin veya zaman aralığını kontrol edin.
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  // Build responsive SVG coordinates
+  const allPoints =
+    showForecast && analysis.forecast !== null ? [...values, analysis.forecast] : [...values];
+  const minVal = Math.min(...allPoints);
+  const maxVal = Math.max(...allPoints);
+  const span = Math.max(1, maxVal - minVal);
+  const padX = 16;
+  const padY = 14;
+  const svgW = 500;
+  const svgH = 160;
+  const plotW = svgW - padX * 2;
+  const plotH = svgH - padY * 2;
+
+  const toX = (idx: number) =>
+    padX + (allPoints.length <= 1 ? plotW / 2 : (idx / (allPoints.length - 1)) * plotW);
+  const toY = (val: number) => padY + plotH - ((val - minVal) / span) * plotH;
+
+  const lineCoords = values.map((v, i) => `${toX(i).toFixed(1)},${toY(v).toFixed(1)}`).join(' ');
+  const anomalySet = new Set(analysis.anomalyIndices);
+
+  return (
+    <div style={containerStyle}>
+      {/* Header */}
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: '8px',
+          minWidth: 0,
+          flexShrink: 0,
+        }}
+      >
+        <div style={{ minWidth: 0, flex: '1 1 auto' }}>
+          <div
+            title={`Developed by ${developerName}`}
+            style={{
+              fontSize: isTiny ? '11px' : isCompact ? '12px' : '14px',
+              fontWeight: 700,
+              color: accentColor,
+              whiteSpace: 'nowrap',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+            }}
+          >
+            Developed by {developerName}
+          </div>
+          {!isTiny && (
+            <div
+              style={{
+                fontSize: '11px',
+                color: '#94a3b8',
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+              }}
+            >
+              {seriesName} • Sliding Window Median/MAD (W=16)
+            </div>
+          )}
+        </div>
+
+        <span
+          style={{
+            fontSize: isTiny ? '9px' : '11px',
+            fontWeight: 700,
+            padding: isTiny ? '2px 6px' : '3px 9px',
+            borderRadius: '999px',
+            background: badge.bg,
+            color: badge.fg,
+            border: `1px solid ${badge.border}`,
+            whiteSpace: 'nowrap',
+            flexShrink: 0,
+          }}
+        >
+          {badge.label}
         </span>
       </div>
 
-      {/* Interactive SVG Telemetry Chart */}
-      <svg width={chartW} height={chartH} style={{ background: 'rgba(15, 23, 42, 0.55)', borderRadius: '8px' }}>
-        <polyline fill="none" stroke={accent} strokeWidth="2.5" points={polylinePoints} />
-        {options.showForecast && numericValues.length > 0 && (
-          <line
-            x1={getX(numericValues.length - 1)}
-            y1={getY(numericValues[numericValues.length - 1])}
-            x2={getX(numericValues.length)}
-            y2={getY(insight.forecastNext)}
-            stroke="#facc15"
-            strokeWidth="2"
-            strokeDasharray="4 4"
-          />
-        )}
-        {numericValues.map((val, idx) => {
-          const isAnomaly = insight.anomalies.includes(idx);
-          const isHovered = hoveredIdx === idx;
-          return (
-            <g
-              key={idx}
-              onMouseEnter={() => setHoveredIdx(idx)}
-              onMouseLeave={() => setHoveredIdx(null)}
-              style={{ cursor: 'pointer' }}
-            >
-              <circle
-                cx={getX(idx)}
-                cy={getY(val)}
-                r={isHovered ? 6 : isAnomaly ? 5 : 3.5}
-                fill={isAnomaly ? '#ef4444' : accent}
-                stroke="#0f172a"
-                strokeWidth="1.5"
-              />
-            </g>
-          );
-        })}
-        {options.showForecast && (
-          <circle
-            cx={getX(numericValues.length)}
-            cy={getY(insight.forecastNext)}
-            r={4.5}
-            fill="#facc15"
-          />
-        )}
-      </svg>
-
-      {/* AI Summary & Live Hover Readout */}
+      {/* Responsive Chart Area */}
       <div
         style={{
-          background: 'rgba(30, 41, 59, 0.9)',
-          border: `1px solid ${accent}44`,
-          borderRadius: '8px',
-          padding: '8px 10px',
-          fontSize: '11.5px',
-          lineHeight: 1.4,
+          flex: '1 1 auto',
+          minHeight: 0,
+          width: '100%',
+          background: 'rgba(15, 23, 42, 0.75)',
+          border: '1px solid #1e293b',
+          borderRadius: '6px',
+          overflow: 'hidden',
+          display: 'flex',
         }}
       >
-        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px', color: '#cbd5e1' }}>
+        <svg
+          viewBox={`0 0 ${svgW} ${svgH}`}
+          preserveAspectRatio="none"
+          style={{ width: '100%', height: '100%', display: 'block' }}
+        >
+          <polyline
+            fill="none"
+            stroke={accentColor}
+            strokeWidth="2.5"
+            strokeLinejoin="round"
+            points={lineCoords}
+          />
+
+          {values.map((v, i) => {
+            const isSpike = anomalySet.has(i);
+            return (
+              <circle
+                key={i}
+                cx={toX(i)}
+                cy={toY(v)}
+                r={isSpike ? 5 : 2.5}
+                fill={isSpike ? '#ef4444' : accentColor}
+              />
+            );
+          })}
+
+          {showForecast && analysis.forecast !== null && (
+            <>
+              <line
+                x1={toX(values.length - 1)}
+                y1={toY(values[values.length - 1])}
+                x2={toX(values.length)}
+                y2={toY(analysis.forecast)}
+                stroke="#facc15"
+                strokeWidth="2"
+                strokeDasharray="4 3"
+              />
+              <circle
+                cx={toX(values.length)}
+                cy={toY(analysis.forecast)}
+                r={5}
+                fill="#facc15"
+              />
+            </>
+          )}
+        </svg>
+      </div>
+
+      {/* Footer Metrics */}
+      {!isTiny && (
+        <div
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '6px',
+            fontSize: isCompact ? '10px' : '11px',
+            color: '#cbd5e1',
+            flexShrink: 0,
+            overflow: 'hidden',
+          }}
+        >
           <span>
-            Mean: <b>{insight.mean.toFixed(2)}</b> | σ: <b>{insight.stdDev.toFixed(2)}</b>
+            Last: <strong>{analysis.lastValue}</strong> | Median: <strong>{analysis.median}</strong> | MAD:{' '}
+            <strong>{analysis.mad}</strong>
           </span>
           <span>
-            {hoveredIdx !== null
-              ? `Point #${hoveredIdx + 1}: ${numericValues[hoveredIdx].toFixed(2)}`
-              : `Latest: ${numericValues[numericValues.length - 1]?.toFixed(2)}`}
+            Spikes: <strong style={{ color: '#f87171' }}>{analysis.anomalies.length}</strong>
+            {showForecast && analysis.forecast !== null ? (
+              <>
+                {' '}
+                | Next: <strong style={{ color: '#facc15' }}>{analysis.forecast}</strong>
+              </>
+            ) : null}
           </span>
         </div>
-        <div style={{ color: '#e2e8f0' }}>🤖 {insight.summary}</div>
-      </div>
+      )}
     </div>
   );
 };

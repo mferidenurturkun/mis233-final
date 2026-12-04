@@ -5,6 +5,8 @@
 - **Ders:** MIS 233.01 — Advanced Web Development, Boğaziçi University (Fall 2026)
 - **GitHub Repository:** [https://github.com/mferidenurturkun/mis233-final]
 - **Demo Video (YouTube):** [https://youtu.be/5YWpHLuX78k]
+- **2. Demo Video (YouTube):** [https://youtu.be/sxS5yccvEbc] 
+
 
 
 ---
@@ -44,8 +46,10 @@ mis233-final/
 │       ├── plugin.json
 │       ├── types.ts
 │       ├── module.ts
-│       └── components/
-│           └── SimplePanel.tsx
+│       ├── components/
+│       │   └── SimplePanel.tsx
+│       └── utils/
+│           └── telemetryAnalysis.js ## Proje Yapısı
 └── turkun-ai-datasource/            # Bonus Özel Veri Kaynağı Eklentisi
     ├── package.json
     ├── tsconfig.json
@@ -54,6 +58,7 @@ mis233-final/
         ├── plugin.json
         ├── types.ts
         ├── datasource.ts
+        ├── mock-telemetry.json      # Yerleşik Mock JSON Telemetri Veri Seti
         ├── ConfigEditor.tsx
         ├── QueryEditor.tsx
         └── module.ts
@@ -107,6 +112,54 @@ mis233-final/
 
 ### 2. Bonus Entegrasyonu: Özel Veri Kaynağından Özel Panele Canlı Veri Akışı
 ![Turkun AI Telemetry Datasource Bonus](turkun-ai-panel/docs/datasource-bonus-screenshot.png)
+
+---
+
+## Hoca Geri Bildirimleri Sonrası Yapılan İyileştirmeler & Doğruluk Ölçümü
+
+1. **Veri Kaynağı Genişletmeleri (`turkun-ai-datasource`):**
+   - Gerçek kayıtlar içeren `turkun-ai-datasource/src/mock-telemetry.json` dosyası eklendi ve `QueryEditor` üzerinden hem zaman serisi (**`Mock JSON Telemetry Dataset`**) hem de tablo formatında (**`Mock JSON Telemetry (Table Format)`**) sorgulanabilir hale getirildi.
+   - **`Simulate Unreachable API Error (503)`** seçeneği ile gerçek hata fırlatma (`throw new Error(...)`) ve geçersiz çarpan aralığı (`400`) doğrulaması eklendi.
+
+2. **Kayan Pencere Medyan / MAD Anomali Tespiti (`src/utils/telemetryAnalysis.js`):**
+   - Tüm seri için tek ortalama/standart sapma yerine **Kayan Pencere (Sliding Window, W=16) + Medyan / MAD (Median Absolute Deviation)** yöntemine geçildi.
+   - Panel durum rozeti geçmişteki eski bir sıçramada `CRITICAL` takılı kalmak yerine yalnızca güncel/son 5 noktayı değerlendirerek normale (`AI: NORMAL`) döner.
+
+3. **Ortak Analiz Modülü ve Birim Testleri (`telemetry.test.mjs`):**
+   - Analiz fonksiyonları `turkun-ai-panel/src/utils/telemetryAnalysis.js` modülüne taşındı; hem `SimplePanel.tsx` hem de `node --test telemetry.test.mjs` aynı gerçek modülü içe aktarır.
+
+4. **Boş Sorgu ("Veri Yok") ve Küçük Panel Uyumluluğu (`SimplePanel.tsx`):**
+   - Sorgudan veri dönmediğinde sahte örnek veri üretmek yerine **`Veri yok / No telemetry data returned`** uyarısı gösterilir; dar ve küçük panel boyutlarında (`isCompact` / `isTiny`) taşma engellendi.
+
+### Bilinen Sıçrama Noktaları Üzerinde Doğruluk Ölçümü (TP / FP / FN)
+
+| Veri Seti | Pencere (W) | Bilinen Sıçrama İndeksleri | Doğru Alarm (TP) | Yanlış Alarm (FP) | Kaçırılan (FN) | Precision / Recall |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **`mock-telemetry.json` (11 nokta)** | 5 | `[5, 9]` | 2 | 0 | 0 | %100 / %100 |
+| **Synthetic AI Latency (61 nokta)** | 16 | `[20, 42, 55]` | 3 | 0 | 0 | %100 / %100 |
+
+**Gerçek Terminal Doğrulama Çıktısı (`node --test telemetry.test.mjs`):**
+```text
+✔ 1. Empty query input returns NO_DATA instead of fabricating fake series (1.4288ms)
+✔ 2. Sliding-window Median/MAD detects known spikes in mock-telemetry.json with 0 false positives (2.1517ms)
+✔ 3. Benchmark on 61-point synthetic stream: measures TP/FP/FN and keeps status NORMAL after recovery (2.3957ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 155.0202
+```
+
+
+
+
+
+
+
+
 
 ---
 
@@ -425,6 +478,148 @@ Ama tarayıcı da yine panelim ve üstüne verilerim kayboldu????? Anlaşılan h
 Hallettim ve şimdi de demo videosuna geçiyorum. 
 
 Ardından da GitHub>'a ekleyeceğim ve son detayları halledeceğim.
+
+
+
+<4 Aralık Cuma 2026 Notlarım>
+
+
+Hocama dün feedback vermesi için ödevi gönderdim ama bazı şeyleri düzeltmemi istedi.
+
+1. README'ye Mock JSON ve hata dosyası olduğunu yazmışım ama gerçekte yok.
+
+2. Anomali tespiti hep aynı şeyi gösteriyor. Farklı yöntemler deneyip sonucu yazmam gerek.
+
+3. Test dosyası paneldeki fonksiyonu değil, farklı bir kopyasını test ediyor. 
+
+4. Sorgunun veri olmadığında veri yok mesajı göstermesi lazım ve küçük panel boyutlarında içerik taşıyor.
+
+
+
+Tamamdır bu sefer mock-telemetry.json ve telemetryAnalysis.js dosyalarını da ekledim. Bazı dosyaları güncellerken şöyle problemlerle karşılaştım:
+
+
+tsconfig.json turkun-ai-datasource
+
+Option 'module Resolution-node10' is deprecated a... ts [Ln 6, Col 25]
+
+Visit https://aka.ms/ts6 for migration information.
+
+
+
+Option 'baseUrl' is deprecated and will stop function... ts [Ln 13, Col 5] 
+
+Visit https://aka.ms/ts6 for migration information.
+
+
+
+SimplePanel.tsx turkun-ai-panel\src\components
+
+Property 'developerName' does not exist on type... ts(2339) [Ln 9, Col 33]
+
+
+tsconfig.json turkun-ai-panel
+
+Option 'module Resolution=node10' is deprecated a... ts [Ln 6, Col 25] ^
+
+Visit https://aka.ms/ts6 for migration information.
+
+
+Option 'baseUrl' is deprecated and will stop function... ts [Ln 13, Col 5]^
+
+Visit https://aka.ms/ts6 for migration information.
+
+
+Ama neyseki bunlardan 4'ü VS Code'un güncel TypeScript motorunun eski tsconfig.json ayarlarını (moduleResolution ve baseUrl) artık "eski sürüm" diye işaretlemesinden kaynaklanıyor. Ama ama kod uyarısı olarak da turkun-ai-panel/src/types.ts içinde developerName alanının tanımlı olmaması sorunu çıkmış.
+
+Bunları hallettim ve kodlarımı jilet gibi yaptıktan sonra aşağıda terminalde yaptığım kontroller var:
+
+
+PS C:\Users\mubec\mis233-final> cd C:\Users\mubec\mis233-final\turkun-ai-panel
+
+
+PS C:\Users\mubec\mis233-final\turkun-ai-panel> node --test telemetry.test.mjs
+
+(node:16280) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///C:/Users/mubec/mis233-final/turkun-ai-panel/src/utils/telemetryAnalysis.js is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to \\?\C:\Users\mubec\mis233-final\turkun-ai-panel\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ 1. Empty query input returns NO_DATA instead of fabricating fake series (1.4288ms)
+✔ 2. Sliding-window Median/MAD detects known spikes in mock-telemetry.json with 0 false positives (2.1517ms)
+✔ 3. Benchmark on 61-point synthetic stream: measures TP/FP/FN and keeps status NORMAL after recovery (2.3957ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 155.0202
+
+
+PS C:\Users\mubec\mis233-final\turkun-ai-panel> node --input-type=module -e "import { evaluateDetectionAccuracy } from './src/utils/telemetryAnalysis.js'; import fs from 'node:fs'; const mock = JSON.parse(fs.readFileSync('../turkun-ai-datasource/src/mock-telemetry.json', 'utf8')); const m1 = evaluateDetectionAccuracy(mock.map(r => r.latencyMs), [5, 9], 3, 5); const s2 = Array.from({length: 61}, (_, i) => Number((65 + Math.sin(i*0.35)*6 + Math.cos(i*1.7)*1.5 + ([20,42,55].includes(i) ? 42 : 0)).toFixed(2))); const m2 = evaluateDetectionAccuracy(s2, [20, 42, 55], 3, 16); console.log('Mock JSON (11 nokta):', m1); console.log('Synthetic (61 nokta):', m2);"
+
+(node:13376) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///C:/Users/mubec/mis233-final/turkun-ai-panel/src/utils/telemetryAnalysis.js is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to \\?\C:\Users\mubec\mis233-final\turkun-ai-panel\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+Mock JSON (11 nokta): {
+  truePositives: 2,
+  falsePositives: 0,
+  falseNegatives: 0,
+  precision: 100,
+  recall: 100,
+  detectedIndices: [ 5, 9 ]
+}
+Synthetic (61 nokta): {
+  truePositives: 3,
+  falsePositives: 0,
+  falseNegatives: 0,
+  precision: 100,
+  recall: 100,
+  detectedIndices: [ 20, 42, 55 ]
+}
+
+Bunlarla README'ye bir "Bilinen Sıçrama Noktaları Üzerinde Doğruluk Ölçümü (TP / FP / FN)" tablosu hazırladım. 
+
+
+Şimdi de bizzat Grafana üzerinden kontrol edeceğim. Yine yeniden dashboarda ve datasource'a ekleme yapmam gerek tabii :/
+
+
+AI artık Critical'da takılı değil veriye göre Normal, No Data veya Recent Spike gösteriyor.
+
+
+Mock JSON, Tablo Biçimi ve Gerçek Hata (Madde 1):
+
+
+Mock JSON Telemetry Dataset (Time Series) seçersem mock-telemetry.json dosyasındaki 11 nokta çiziliyor.
+
+
+Mock JSON Telemetry (Table Format) dediğimizde ve table format seçtiğimizde Time, Node, Latency_ms, Expected_Label sütunları gözüküyor.
+
+
+Simulate Unreachable API Error (503) seçtiğimde sol üstte hata veriyor. 
+
+[Turkun Datasource 503] Telemetry endpoint for "turkun-ai-node-01" is unreachable.
+
+
+Eğer panelde veri yoksa veri yok yazısı çıkıyor.
+
+Veri yok / No telemetry data returned
+Sorgu boş sonuç döndürdü. Veri kaynağı seçin veya zaman aralığını kontrol edin.
+
+
+Panel artık sağdan soldan sıkışsa bile yazılar taşma yapmıyor.
+
+
+Bunları kontrol ettikten sonra yeni bir video çektim ve README'ye linkini ekledim.
+
+Şimdi de bir daha Github'a kaydedeceğim.
+
+
+
+
+
 
 
 

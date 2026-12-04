@@ -1,6 +1,12 @@
 import { DataQuery, DataSourceJsonData } from '@grafana/data';
 
-export type TelemetryMetricType = 'ai_latency' | 'cpu_load' | 'anomaly_burst';
+export type TelemetryMetricType =
+  | 'ai_latency'
+  | 'cpu_load'
+  | 'anomaly_burst'
+  | 'mock_json_dataset'
+  | 'mock_json_table'
+  | 'simulate_api_error';
 
 export interface TurkunQuery extends DataQuery {
   metricType?: TelemetryMetricType;

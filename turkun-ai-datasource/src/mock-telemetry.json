@@ -1,0 +1,13 @@
+[
+  { "offsetMin": 50, "node": "turkun-ai-node-01", "latencyMs": 62.4, "isKnownSpike": false },
+  { "offsetMin": 45, "node": "turkun-ai-node-01", "latencyMs": 64.1, "isKnownSpike": false },
+  { "offsetMin": 40, "node": "turkun-ai-node-01", "latencyMs": 61.8, "isKnownSpike": false },
+  { "offsetMin": 35, "node": "turkun-ai-node-01", "latencyMs": 65.0, "isKnownSpike": false },
+  { "offsetMin": 30, "node": "turkun-ai-node-01", "latencyMs": 63.2, "isKnownSpike": false },
+  { "offsetMin": 25, "node": "turkun-ai-node-01", "latencyMs": 118.9, "isKnownSpike": true },
+  { "offsetMin": 20, "node": "turkun-ai-node-01", "latencyMs": 66.5, "isKnownSpike": false },
+  { "offsetMin": 15, "node": "turkun-ai-node-01", "latencyMs": 64.8, "isKnownSpike": false },
+  { "offsetMin": 10, "node": "turkun-ai-node-01", "latencyMs": 67.1, "isKnownSpike": false },
+  { "offsetMin": 5, "node": "turkun-ai-node-01", "latencyMs": 124.6, "isKnownSpike": true },
+  { "offsetMin": 0, "node": "turkun-ai-node-01", "latencyMs": 65.4, "isKnownSpike": false }
+]

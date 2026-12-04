@@ -16,7 +16,7 @@ export function QueryEditor({ query, onChange, onRunQuery }: Props) {
   };
 
   const onSpikeChange = (event: ChangeEvent<HTMLInputElement>) => {
-    onChange({ ...query, spikeIntensity: Number(event.target.value) || 1 });
+    onChange({ ...query, spikeIntensity: Number(event.target.value) });
     onRunQuery();
   };
 
@@ -38,6 +38,9 @@ export function QueryEditor({ query, onChange, onRunQuery }: Props) {
           <option value="ai_latency">AI Inference Latency (ms)</option>
           <option value="cpu_load">Cluster CPU Load (%)</option>
           <option value="anomaly_burst">Periodic Anomaly Burst</option>
+          <option value="mock_json_dataset">Mock JSON Telemetry Dataset (Time Series)</option>
+          <option value="mock_json_table">Mock JSON Telemetry (Table Format)</option>
+          <option value="simulate_api_error">Simulate Unreachable API Error (503)</option>
         </select>
       </InlineField>
 
