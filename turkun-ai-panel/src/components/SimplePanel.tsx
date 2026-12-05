@@ -1,33 +1,64 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { FieldType, PanelProps } from '@grafana/data';
 import { SimpleOptions } from '../types';
 import { analyzeTelemetry } from '../utils/telemetryAnalysis';
 
 interface Props extends PanelProps<SimpleOptions> {}
 
+interface HoveredPoint {
+  index: number;
+  xPct: number;
+  yPct: number;
+  title: string;
+  value: number;
+  statusLabel: string;
+  badgeColor: string;
+}
+
 export const SimplePanel: React.FC<Props> = ({ options, data, width, height }) => {
-  const developerName = options.developerName || 'Mubeccel Feride Nur Turkun, Fall 2026';
+  const configuredName = (options.developerName ?? options.studentName ?? '').trim();
+  const developerName = configuredName || 'Mubeccel Feride Nur Turkun, Fall 2026';
   const accentColor = options.accentColor || '#38bdf8';
   const sensitivity = options.sensitivity ?? 3;
   const showForecast = options.showForecast ?? true;
 
-  // Extract real numeric values from Grafana query series without fabricating fallback data
+  const [hoveredPoint, setHoveredPoint] = useState<HoveredPoint | null>(null);
+
+  // Extract real numeric values (and optional timestamps) from Grafana query series
   let values: number[] = [];
+  let timestamps: string[] = [];
   let seriesName = '';
 
   if (data && Array.isArray(data.series)) {
     for (const frame of data.series) {
       const numericField = frame.fields.find((f) => f.type === FieldType.number);
+      const timeField = frame.fields.find((f) => f.type === FieldType.time);
+
       if (numericField && numericField.values && numericField.values.length > 0) {
         const extracted: number[] = [];
+        const extractedTimes: string[] = [];
+
         for (let i = 0; i < numericField.values.length; i++) {
           const num = Number(numericField.values[i]);
           if (Number.isFinite(num)) {
             extracted.push(num);
+            if (timeField && timeField.values && timeField.values[i] != null) {
+              const rawTime = timeField.values[i];
+              const dt = new Date(rawTime);
+              extractedTimes.push(
+                Number.isNaN(dt.getTime())
+                  ? String(rawTime)
+                  : dt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+              );
+            } else {
+              extractedTimes.push('');
+            }
           }
         }
+
         if (extracted.length > 0) {
           values = extracted;
+          timestamps = extractedTimes;
           seriesName = frame.name || numericField.name || 'Telemetry Stream';
           break;
         }
@@ -64,7 +95,6 @@ export const SimplePanel: React.FC<Props> = ({ options, data, width, height }) =
     fontFamily: 'Inter, system-ui, -apple-system, sans-serif',
   };
 
-  // Empty / No Data state
   if (!analysis.hasData) {
     return (
       <div style={containerStyle}>
@@ -133,7 +163,6 @@ export const SimplePanel: React.FC<Props> = ({ options, data, width, height }) =
     );
   }
 
-  // Build responsive SVG coordinates
   const allPoints =
     showForecast && analysis.forecast !== null ? [...values, analysis.forecast] : [...values];
   const minVal = Math.min(...allPoints);
@@ -212,9 +241,10 @@ export const SimplePanel: React.FC<Props> = ({ options, data, width, height }) =
         </span>
       </div>
 
-      {/* Responsive Chart Area */}
+      {/* Responsive Chart Area with Hover Value Tooltip */}
       <div
         style={{
+          position: 'relative',
           flex: '1 1 auto',
           minHeight: 0,
           width: '100%',
@@ -224,6 +254,7 @@ export const SimplePanel: React.FC<Props> = ({ options, data, width, height }) =
           overflow: 'hidden',
           display: 'flex',
         }}
+        onMouseLeave={() => setHoveredPoint(null)}
       >
         <svg
           viewBox={`0 0 ${svgW} ${svgH}`}
@@ -240,19 +271,50 @@ export const SimplePanel: React.FC<Props> = ({ options, data, width, height }) =
 
           {values.map((v, i) => {
             const isSpike = anomalySet.has(i);
+            const isHovered = hoveredPoint?.index === i;
+            const cx = toX(i);
+            const cy = toY(v);
+            const timePart = timestamps[i] ? ` (${timestamps[i]})` : '';
+            const statusText = isSpike ? 'ANOMALY' : 'NORMAL';
+
             return (
-              <circle
-                key={i}
-                cx={toX(i)}
-                cy={toY(v)}
-                r={isSpike ? 5 : 2.5}
-                fill={isSpike ? '#ef4444' : accentColor}
-              />
+              <g key={i}>
+                <circle
+                  cx={cx}
+                  cy={cy}
+                  r={isHovered ? 6 : isSpike ? 5 : 2.5}
+                  fill={isSpike ? '#ef4444' : accentColor}
+                  stroke={isHovered ? '#ffffff' : 'none'}
+                  strokeWidth={isHovered ? 1.5 : 0}
+                />
+                {/* Larger invisible hit area for effortless hovering */}
+                <circle
+                  cx={cx}
+                  cy={cy}
+                  r={10}
+                  fill="transparent"
+                  style={{ cursor: 'pointer' }}
+                  onMouseEnter={() =>
+                    setHoveredPoint({
+                      index: i,
+                      xPct: (cx / svgW) * 100,
+                      yPct: (cy / svgH) * 100,
+                      title: `#${i + 1}${timePart}`,
+                      value: Number(v.toFixed(2)),
+                      statusLabel: statusText,
+                      badgeColor: isSpike ? '#f87171' : accentColor,
+                    })
+                  }
+                  onMouseLeave={() => setHoveredPoint(null)}
+                >
+                  <title>{`Point #${i + 1}${timePart}: ${v} [${statusText}]`}</title>
+                </circle>
+              </g>
             );
           })}
 
           {showForecast && analysis.forecast !== null && (
-            <>
+            <g>
               <line
                 x1={toX(values.length - 1)}
                 y1={toY(values[values.length - 1])}
@@ -265,12 +327,67 @@ export const SimplePanel: React.FC<Props> = ({ options, data, width, height }) =
               <circle
                 cx={toX(values.length)}
                 cy={toY(analysis.forecast)}
-                r={5}
+                r={hoveredPoint?.index === values.length ? 6.5 : 5}
                 fill="#facc15"
+                stroke={hoveredPoint?.index === values.length ? '#ffffff' : 'none'}
+                strokeWidth={hoveredPoint?.index === values.length ? 1.5 : 0}
               />
-            </>
+              <circle
+                cx={toX(values.length)}
+                cy={toY(analysis.forecast)}
+                r={10}
+                fill="transparent"
+                style={{ cursor: 'pointer' }}
+                onMouseEnter={() =>
+                  setHoveredPoint({
+                    index: values.length,
+                    xPct: (toX(values.length) / svgW) * 100,
+                    yPct: (toY(analysis.forecast!) / svgH) * 100,
+                    title: 'Next Step',
+                    value: analysis.forecast!,
+                    statusLabel: 'AI FORECAST',
+                    badgeColor: '#facc15',
+                  })
+                }
+                onMouseLeave={() => setHoveredPoint(null)}
+              >
+                <title>{`AI Next-Step Forecast: ${analysis.forecast}`}</title>
+              </circle>
+            </g>
           )}
         </svg>
+
+        {/* Floating Value Tooltip */}
+        {hoveredPoint && (
+          <div
+            style={{
+              position: 'absolute',
+              ...(hoveredPoint.xPct > 65
+                ? { right: `${Math.max(4, 100 - hoveredPoint.xPct)}%` }
+                : { left: `${Math.max(4, hoveredPoint.xPct)}%` }),
+              top:
+                hoveredPoint.yPct < 35
+                  ? `calc(${hoveredPoint.yPct}% + 10px)`
+                  : `calc(${hoveredPoint.yPct}% - 34px)`,
+              background: 'rgba(2, 6, 23, 0.94)',
+              border: `1px solid ${hoveredPoint.badgeColor}`,
+              borderRadius: '6px',
+              padding: '3px 8px',
+              fontSize: '11px',
+              color: '#f8fafc',
+              whiteSpace: 'nowrap',
+              pointerEvents: 'none',
+              boxShadow: '0 4px 12px rgba(0, 0, 0, 0.45)',
+              zIndex: 10,
+            }}
+          >
+            <span style={{ color: '#94a3b8' }}>{hoveredPoint.title}: </span>
+            <strong style={{ color: hoveredPoint.badgeColor }}>{hoveredPoint.value}</strong>
+            <span style={{ marginLeft: '6px', fontSize: '9px', color: '#cbd5e1' }}>
+              ({hoveredPoint.statusLabel})
+            </span>
+          </div>
+        )}
       </div>
 
       {/* Footer Metrics */}

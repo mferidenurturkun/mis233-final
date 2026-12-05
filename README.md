@@ -2,16 +2,14 @@
 
 - **İsim Soyisim:** Mübeccel Feride Nur Türkün
 - **Öğrenci No:** 2024502063
-- **Ders:** MIS 233.01 — Advanced Web Development, Boğaziçi University (Fall 2026)
+- **Ders:** MIS 233 - WEB BASED APPLICATION PROGRAMMING - Boğaziçi University (Fall 2026)
 - **GitHub Repository:** [https://github.com/mferidenurturkun/mis233-final]
 - **Demo Video (YouTube):** [https://youtu.be/5YWpHLuX78k]
-- **2. Demo Video (YouTube):** [https://youtu.be/sxS5yccvEbc] 
-
+- **2. Demo Video (YouTube):** [https://youtu.be/sxS5yccvEbc]
+- **3. Demo Video (YouTube):** [https://youtu.be/I1ECxkCJQek]
 
 
 ---
-
-
 
 ## Talep Edilen Bonuslar (Bonus Point Guide Beyanı)
 
@@ -19,12 +17,12 @@
 | :--- | :---: | :--- |
 | **Datasource add** | +5 | `turkun-ai-datasource` klasöründe sıfırdan özel Grafana Data Source eklentisi (`mubeccel-turkun-ai-datasource`) geliştirildi ve Grafana'ya bağlandı. |
 | **Datasource ops** | +5 | Özel `ConfigEditor` ve `QueryEditor` parametreleri (`Telemetry Stream`, `Anomaly Spike Multiplier`), yerleşik **Mock JSON veri seti** dönüşümü ve **unreachable API hata yakalama (`simulate_api_error`)** eklendi. |
-| **Panel ops** | +1–15 | Canlı Grafana zaman serisi verisi işleme, 4 özelleştirilebilir panel ayarı (geliştirici adı, vurgu rengi, anomali hassasiyeti, tahmin görünürlüğü) ve duyarlı boyutlandırma sağlandı. |
-| **AI, Using the Data Grafana Provides** | +1–10 | İstemci tarafında (client-side JS/TS) Grafana verisi üzerinden **Z-score tabanlı anomali tespiti**, durum rozeti (`AI: NORMAL` / `AI: CRITICAL`) ve **sonraki adım doğrusal tahmini** geliştirildi. |
+| **Panel ops** | +1–15 | Canlı Grafana zaman serisi verisi işleme, grafik noktaları üzerinde etkileşimli değer/durum gösterimi (hover tooltip), 4 özelleştirilebilir panel ayarı (geliştirici adı, vurgu rengi, anomali hassasiyeti, tahmin görünürlüğü) ve duyarlı boyutlandırma sağlandı. |
+| **AI, Using the Data Grafana Provides** | +1–10 | İstemci tarafında (client-side JS/TS) Grafana verisi üzerinden **Kayan Pencere (Sliding-Window) Medyan / MAD tabanlı Modified Z-Score anomali tespiti**, kendini toparlayan durum rozeti (`AI: NORMAL` / `AI: RECENT SPIKE` / `AI: CRITICAL` / `AI: NO DATA`) ve **medyan değişim tabanlı sonraki adım tahmini** geliştirildi. |
 | **GitHub** | +1 | Adım adım commit geçmişi içeren herkese açık GitHub deposu oluşturuldu. |
-| **Documentation** | +1 | Kurulum, tasarım kararları, bonus beyan tablosu, ekran görüntüleri ve gerçek hata günlüğü (`My own log`) eklendi. |
-| **Test** | +1 | `turkun-ai-panel/telemetry.test.mjs` dosyasında `node --test` ile çalışan Z-score AI algoritması ve veri kaynağı hata yönetimi testleri yazıldı. |
-| **YouTube** | +1 | 1–2 dakikalık çalışma videosu YouTube'da yayınlanarak dokümantasyona eklendi. |
+| **Documentation** | +1 | Kurulum, tasarım kararları, bonus beyan tablosu, doğruluk ölçümü, ekran görüntüleri ve gerçek hata günlüğü (`My own log`) eklendi. |
+| **Test** | +1 | `turkun-ai-panel/telemetry.test.mjs` dosyasında `node --test` ile çalışan Kayan Pencere Medyan/MAD AI algoritması, boş veri (`NO_DATA`) ve sıçrama sonrası toparlanma testleri yazıldı. |
+| **YouTube** | +1 | Çalışma videoları YouTube'da yayınlanarak dokümantasyona eklendi. |
 
 ---
 
@@ -49,7 +47,8 @@ mis233-final/
 │       ├── components/
 │       │   └── SimplePanel.tsx
 │       └── utils/
-│           └── telemetryAnalysis.js ## Proje Yapısı
+│           ├── telemetryAnalysis.js
+│           └── telemetryAnalysis.d.ts
 └── turkun-ai-datasource/            # Bonus Özel Veri Kaynağı Eklentisi
     ├── package.json
     ├── tsconfig.json
@@ -69,10 +68,10 @@ mis233-final/
 ## Tasarım Kararları
 
 1. **AI Telemetri Paneli (`mubeccel-turkun-ai-panel`):**
-   - Grafana'dan gelen sayısal zaman serisi verilerini (`@grafana/data`) okuyarak koyu temalı bir telemetri grafiği çizer; vurgu rengi ve başlıkta görünen geliştirici imzası (`Developed by Mubeccel Feride Nur Turkun, Fall 2026`) panel ayarlarından özelleştirilebilir.
-   - Veriler üzerinden anlık ortalama, standart sapma ve son değeri hesaplar; ayarlanabilir hassasiyet (1–5) ile **Z-score anomali tespiti** yapar ve bir sonraki adım tahminini sarı nokta olarak grafikte gösterir.
+   - Grafana'dan gelen sayısal zaman serisi verilerini (`@grafana/data`) okuyarak koyu temalı, etkileşimli bir telemetri grafiği çizer; grafikteki veri noktalarının üzerine fareyle gelindiğinde noktanın sayısal değeri, zaman bilgisi ve anomali durumu tooltip olarak gösterilir, geliştirici adı (`developerName`) ve vurgu rengi panel ayarlarından özelleştirilebilir.
+   - Tüm seri için klasik ortalama ve standart sapma yerine **Kayan Pencere (Sliding Window, W=16) + Medyan / MAD (Median Absolute Deviation)** yöntemini kullanarak **Modified Z-Score** hesaplar; ayarlanabilir hassasiyet (1–5) ile aykırı sıçramaları kırmızı renkle işaretler ve son 4 noktanın medyan değişimine dayalı bir sonraki adım tahminini sarı nokta olarak gösterir.
 2. **Bonus Veri Kaynağı Eklentisi (`mubeccel-turkun-ai-datasource`):**
-   - `DataSourceApi` sınıfını genişleterek düğüm adı ve taban değer girilebilen özel bir `ConfigEditor` ile veri akışı (`AI Inference Latency`, `Cluster CPU Load`, `Periodic Anomaly Burst`, `Mock JSON Telemetry Dataset`, `Simulate Unreachable API Error`) ve anomali çarpanı seçilebilen bir `QueryEditor` sunar.
+   - `DataSourceApi` sınıfını genişleterek düğüm adı ve taban değer girilebilen özel bir `ConfigEditor` ile veri akışı (`AI Inference Latency`, `Cluster CPU Load`, `Periodic Anomaly Burst`, `Mock JSON Telemetry Dataset`, `Mock JSON Telemetry (Table Format)`, `Simulate Unreachable API Error`) ve anomali çarpanı seçilebilen bir `QueryEditor` sunar.
    - Ürettiği zaman serisi verilerini doğrudan `Turkun AI Telemetry Panel` içine besleyerek Grafana üzerinde uçtan uca anomali ve hata senaryolarının test edilmesini sağlar.
 3. **Docker ile Yerel Çalıştırma:**
    - `docker-compose.yaml` dosyasında `GF_AUTH_ANONYMOUS_ENABLED=true` ve `GF_PLUGINS_ALLOW_LOADING_UNSIGNED_PLUGINS` ayarları kullanılarak derlenen iki `dist/` klasörü doğrudan Grafana konteynerine bağlandı.
@@ -122,14 +121,19 @@ mis233-final/
    - **`Simulate Unreachable API Error (503)`** seçeneği ile gerçek hata fırlatma (`throw new Error(...)`) ve geçersiz çarpan aralığı (`400`) doğrulaması eklendi.
 
 2. **Kayan Pencere Medyan / MAD Anomali Tespiti (`src/utils/telemetryAnalysis.js`):**
-   - Tüm seri için tek ortalama/standart sapma yerine **Kayan Pencere (Sliding Window, W=16) + Medyan / MAD (Median Absolute Deviation)** yöntemine geçildi.
+   - Eski klasik Z-score (ortalama/standart sapma) yerine **Kayan Pencere (Sliding Window, W=16) + Medyan / MAD (Median Absolute Deviation)** tabanlı **Modified Z-Score** yöntemine geçildi ($M_i = \vert{}x_i - \tilde{x}_W\vert{} / \max(1.4826 \cdot \text{MAD}, 1.5)$).
    - Panel durum rozeti geçmişteki eski bir sıçramada `CRITICAL` takılı kalmak yerine yalnızca güncel/son 5 noktayı değerlendirerek normale (`AI: NORMAL`) döner.
 
-3. **Ortak Analiz Modülü ve Birim Testleri (`telemetry.test.mjs`):**
-   - Analiz fonksiyonları `turkun-ai-panel/src/utils/telemetryAnalysis.js` modülüne taşındı; hem `SimplePanel.tsx` hem de `node --test telemetry.test.mjs` aynı gerçek modülü içe aktarır.
+3. **Etkileşimli Nokta Değer Gösterimi ve Özelleştirilebilir Geliştirici Adı (`SimplePanel.tsx` & `module.ts`):**
+   - Grafikteki her veri noktasının ve tahmin noktasının üzerine fareyle gelindiğinde nokta indeksini, saatini, sayısal değerini ve durumunu (`NORMAL` / `ANOMALY` / `AI FORECAST`) gösteren hover tooltip eklendi.
+   - Panel seçeneklerindeki geliştirici adı alanı (`developerName`) düzeltilerek panel başlığının canlı olarak özelleştirilebilmesi sağlandı.
 
-4. **Boş Sorgu ("Veri Yok") ve Küçük Panel Uyumluluğu (`SimplePanel.tsx`):**
-   - Sorgudan veri dönmediğinde sahte örnek veri üretmek yerine **`Veri yok / No telemetry data returned`** uyarısı gösterilir; dar ve küçük panel boyutlarında (`isCompact` / `isTiny`) taşma engellendi.
+4. **Ortak Analiz Modülü, Birim Testleri ve Küçük Panel Uyumluluğu (`telemetry.test.mjs`):**
+   - Analiz fonksiyonları yalnızca `turkun-ai-panel/src/utils/telemetryAnalysis.js` modülünde toplandı; hem `SimplePanel.tsx` hem de `node --test telemetry.test.mjs` aynı modülü içe aktarır.
+   - Sorgudan veri dönmediğinde **`Veri yok / No telemetry data returned`** uyarısı gösterilir; dar ve küçük panel boyutlarında (`isCompact` / `isTiny`) taşma engellendi.
+
+
+
 
 ### Bilinen Sıçrama Noktaları Üzerinde Doğruluk Ölçümü (TP / FP / FN)
 
@@ -152,12 +156,6 @@ mis233-final/
 ℹ todo 0
 ℹ duration_ms 155.0202
 ```
-
-
-
-
-
-
 
 
 
@@ -616,6 +614,27 @@ Bunları kontrol ettikten sonra yeni bir video çektim ve README'ye linkini ekle
 
 Şimdi de bir daha Github'a kaydedeceğim.
 
+
+
+<5 Aralık Cumartesi Notlarım>
+
+Hocadan bir feedback daha aldım. İşte düzeltmem gerekenler:
+
+• Grafikte noktaların üzerine gelince değer gösterme kaldırılmış.
+
+
+• İsim ayarı çalışmıyor, panel hep varsayılan adı gösteriyor.
+
+
+• README hâlâ eski z-score yöntemini anlatıyor.
+
+
+• Analiz modülünün kullanılmayan bir kopyası kalmış.
+
+
+Bunları hallettimm ve şimdi de yenilikleri bir Youtube videosu şeklinde göstereceğim ve ardından 3. video linkini README'ye ekleyeceğim. 
+
+Tamamdır şimdi GitHub'a da yükleyip hocaya gönderiyorum. 
 
 
 

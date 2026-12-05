@@ -5,10 +5,10 @@ import { SimplePanel } from './components/SimplePanel';
 export const plugin = new PanelPlugin<SimpleOptions>(SimplePanel).setPanelOptions((builder) => {
   return builder
     .addTextInput({
-      path: 'studentName',
+      path: 'developerName',
       name: 'Developer / Student Name',
       description: 'Displayed inside the panel header for assignment verification',
-      defaultValue: 'Mubeccel Feride Nur Turkun',
+      defaultValue: 'Mubeccel Feride Nur Turkun, Fall 2026',
     })
     .addColorPicker({
       path: 'accentColor',
